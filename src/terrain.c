@@ -237,19 +237,8 @@ static void draw_tri_terrain(
         return;
 
     float area = edge(scr[0], scr[1], scr[2]);
-    if (fabsf(area) < 1e-6f)
+    if (area >= -1e-6f)
         return;
-    if (area < 0.f)
-    {
-        Vec2 t2 = scr[1]; scr[1] = scr[2]; scr[2] = t2;
-        Vec2 tu = uv[1]; uv[1] = uv[2]; uv[2] = tu;
-        Vec3 tn = nrm[1]; nrm[1] = nrm[2]; nrm[2] = tn;
-        float tb = blend[1]; blend[1] = blend[2]; blend[2] = tb;
-        float ti = invw[1]; invw[1] = invw[2]; invw[2] = ti;
-        float tz = zval[1]; zval[1] = zval[2]; zval[2] = tz;
-        Vec3 tl = l[1]; l[1] = l[2]; l[2] = tl;
-        area = -area;
-    }
     float inv_area = 1.f / area;
 
     float dax = (scr[1].y - scr[2].y) * inv_area;

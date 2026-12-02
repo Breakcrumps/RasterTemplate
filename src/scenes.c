@@ -31,7 +31,8 @@ void draw_obj(
 
         Mat4x4 m_light = mul4x4(uni->light_vp, obj->instances[i]);
 
-        for (int v = 0; v < mesh->vert_count; v++)
+        const int vert_count = mesh->vert_count;
+        for (int v = 0; v < vert_count; v++)
         {
             Vec3 p = mesh->verts[v];
             Vec4 p4 = make_v4(p.x, p.y, p.z, 1.f);
@@ -48,7 +49,9 @@ void draw_obj(
 
         const Texture *tex = mesh->tcs ? &obj->tex : NULL;
 
-        for (int t = 0; t < mesh->tri_count; t++)
+        int t, tri_count = mesh->tri_count;
+        #pragma omp parallel for schedule(static)
+        for (t = 0; t < tri_count; t++)
         {
             int i1 = mesh->indices[3 * t];
             int i2 = mesh->indices[3 * t + 1];

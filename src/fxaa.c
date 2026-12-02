@@ -1,7 +1,6 @@
 #include "fxaa.h"
 #include <math.h>
 #include <stdbool.h>
-#include <string.h>
 
 #define FXAA_EDGE_THRESHOLD .125f
 #define FXAA_EDGE_THRESHOLD_MIN .0312f
@@ -24,11 +23,14 @@ void fxaa_apply(
     const size_t total = (size_t)w * h;
     const float inv255 = 1.f / 255.f;
     int i;
-    #pragma omp parallel for schedule(static)
+    const uint32_t *restrict p32 = src; 
     for (i = 0; i < total; i++)
     {
-        const uint8_t *p = &src[i << 2];
-        luma_buf[i] = (.299f * p[0] + .587f * p[1] + .114f * p[2]) * inv255;
+        uint32_t c = p32[i];
+        float r = c & 0xFFu;
+        float g = (c >> 8) & 0xFFu;
+        float b = (c >> 16) & 0xFFu;
+        luma_buf[i] = (.299f * r + .587f * g + .114f * b) * inv255;
     }
 
     memcpy(dst, src, (size_t)w << 2);

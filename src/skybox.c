@@ -148,7 +148,7 @@ static void draw_tri_skybox(
 )
 {
     float area = edge(v1.scr, v2.scr, v3.scr);
-    if (fabsf(area) < 1e-6f)
+    if (area >= -1e-6f)
         return;
 
     int min_x = fminf(v1.scr.x, fminf(v2.scr.x, v3.scr.x));
@@ -168,7 +168,9 @@ static void draw_tri_skybox(
 
     float inv_area = 1.f / area;
 
-    for (int y = min_y; y <= max_y; y++)
+    int y;
+    #pragma omp parallel for schedule(static)
+    for (y = min_y; y <= max_y; y++)
     {
         for (int x = min_x; x <= max_x; x++)
         {
@@ -186,12 +188,6 @@ static void draw_tri_skybox(
 
             float t = bu * v1.invw + bv * v2.invw + bw * v3.invw;
             float inv_t = 1.f / t;
-            Vec3 n = {
-                (bu * v1.n.x * v1.invw + bv * v2.n.x * v2.invw + bw * v3.n.x * v3.invw) * inv_t,
-                (bu * v1.n.y * v1.invw + bv * v2.n.y * v2.invw + bw * v3.n.y * v3.invw) * inv_t,
-                (bu * v1.n.z * v1.invw + bv * v2.n.z * v2.invw + bw * v3.n.z * v3.invw) * inv_t,
-            };
-            n = normalized3(n);
 
             Vec2 uv = {
                 (bu * v1.uv.x * v1.invw + bv * v2.uv.x * v2.invw + bw * v3.uv.x * v3.invw) * inv_t,

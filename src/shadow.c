@@ -1,6 +1,7 @@
 #include "shadow.h"
 #include "terrain.h"
 #include "scenes.h"
+#include "image_utils.h"
 #include "misc.h"
 #include <stdlib.h>
 #include <math.h>
@@ -100,40 +101,6 @@ void build_static_shadow_map(
         }
         free(lverts);
     }
-
-    // if (terrain && terrain->heightmap)
-    // {
-    //     int n = terrain->grid_n;
-    //     float step = terrain->step;
-    //     float half = (n >> 1) * step;
-    //     float ox = roundf(terrain_center.x / step) * step - half;
-    //     float oz = roundf(terrain_center.z / step) * step - half;
-    //     int stride = n + 1;
-    //     Vec3 *grid = malloc((size_t)stride * stride * sizeof(Vec3));
-
-    //     for (int j = 0; j <= n; j++)
-    //     {
-    //         for (int i = 0; i <= n; i++)
-    //         {
-    //             float wx = ox + i * step;
-    //             float wz = oz + j * step;
-    //             float wy = terrain_surface_height(terrain, wx, wz);
-    //             Vec4 lp = mul_m4x4_v4(light_vp, make_v4(wx, wy, wz, 1.f));
-    //             grid[j * stride + i] = make_v3(lp.x, lp.y, lp.z);
-    //         }
-    //     }
-    //     for (int j = 0; j < n; j++)
-    //     {
-    //         for (int i = 0; i < n; i++)
-    //         {
-    //             int i00 = j * stride + i, i10 = i00 + 1;
-    //             int i01 = i00 + stride, i11 = i01 + 1;
-    //             draw_tri_shadow(shadow_map, w, h, grid[i00], grid[i10], grid[i01]);
-    //             draw_tri_shadow(shadow_map, w, h, grid[i10], grid[i11], grid[i01]);
-    //         }
-    //     }
-    //     free(grid);
-    // }
 }
 
 void save_shadow_map_png(const float *shadow_map, int w, int h, const char *filename)
