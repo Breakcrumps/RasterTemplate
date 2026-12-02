@@ -226,10 +226,12 @@ void mesh_normalize(Mesh m)
     if (m.vert_count <= 0)
         return;
 
-    Vec3 min = m.verts[0], max = m.verts[0];
+    Vec3 *restrict verts = m.verts;
+
+    Vec3 min = verts[0], max = verts[0];
     for (int i = 1; i < m.vert_count; i++)
     {
-        Vec3 p = m.verts[i];
+        Vec3 p = verts[i];
         if (p.x < min.x)
             min.x = p.x;
         if (p.y < min.y)
@@ -254,14 +256,14 @@ void mesh_normalize(Mesh m)
 
     for (int i = 0; i < m.vert_count; i++)
     {
-        m.verts[i].x = (m.verts[i].x - cx) * scale;
-        m.verts[i].y = (m.verts[i].y - cy) * scale;
-        m.verts[i].z = (m.verts[i].z - cz) * scale;
+        verts[i].x = (verts[i].x - cx) * scale;
+        verts[i].y = (verts[i].y - cy) * scale;
+        verts[i].z = (verts[i].z - cz) * scale;
     }
 }
 
 void mesh_compute_normals(Mesh *m)
-{
+{    
     if (m->normals || m->vert_count <= 0 || m->tri_count <= 0)
         return;
 
@@ -269,25 +271,29 @@ void mesh_compute_normals(Mesh *m)
     if (!m->normals)
         return;
 
+    Vec3 *restrict verts = m->verts;
+    Vec3 *restrict normals = m->normals;
+    const int *restrict indices = m->indices;
+
     for (int t = 0; t < m->tri_count; t++)
     {
-        int i0 = m->indices[3 * t];
-        int i1 = m->indices[3 * t + 1];
-        int i2 = m->indices[3 * t + 2];
+        int i0 = indices[3 * t];
+        int i1 = indices[3 * t + 1];
+        int i2 = indices[3 * t + 2];
 
-        Vec3 p0 = m->verts[i0];
-        Vec3 p1 = m->verts[i1];
-        Vec3 p2 = m->verts[i2];
+        Vec3 p0 = verts[i0];
+        Vec3 p1 = verts[i1];
+        Vec3 p2 = verts[i2];
 
         Vec3 n = cross3(sub3(p1, p0), sub3(p2, p0));
 
-        m->normals[i0].x += n.x; m->normals[i0].y += n.y; m->normals[i0].z += n.z;
-        m->normals[i1].x += n.x; m->normals[i1].y += n.y; m->normals[i1].z += n.z;
-        m->normals[i2].x += n.x; m->normals[i2].y += n.y; m->normals[i2].z += n.z;
+        normals[i0].x += n.x; normals[i0].y += n.y; normals[i0].z += n.z;
+        normals[i1].x += n.x; normals[i1].y += n.y; normals[i1].z += n.z;
+        normals[i2].x += n.x; normals[i2].y += n.y; normals[i2].z += n.z;
     }
 
     for (int i = 0; i < m->vert_count; i++)
     {
-        m->normals[i] = normalized3(m->normals[i]);
+        normals[i] = normalized3(normals[i]);
     }
 }

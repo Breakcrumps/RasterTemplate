@@ -12,6 +12,7 @@ typedef struct terrain_vert
     Vec4 clip;
     Vec3 n_view;
     Vec2 uv;
+    Vec3 light_ndc;
     float blend;
 } TerrainVert;
 
@@ -39,10 +40,10 @@ float terrain_surface_height(const Terrain *t, float wx, float wz);
 Vec3 terrain_sample_normal(const Terrain *t, float wx, float wz);
 
 void terrain_draw(
-    uint8_t *pixels, float *depth, int width, int height,
-    Terrain *t, Vec3 camera_pos,
-    const struct uniforms *uni,
-    const struct texture *grass, const struct texture *rock
+    uint8_t *restrict pixels, float *restrict depth, int width, int height,
+    Terrain *restrict t, Vec3 camera_pos,
+    const struct uniforms *restrict uni,
+    const struct texture *restrict grass, const struct texture *restrict rock
 );
 
 #endif

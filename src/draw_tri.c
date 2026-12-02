@@ -1,14 +1,14 @@
 #include "draw_tri.h"
-
-#include <math.h>
 #include "vectors.h"
+#include "shadow.h"
 #include "texture.h"
 #include "vertex.h"
 #include "misc.h"
 #include "uniforms.h"
+#include <math.h>
 
 void draw_tri(
-    uint8_t *pixels, int width, int height,
+    uint8_t *restrict pixels, int width, int height,
     Vec2 v1, Vec2 v2, Vec2 v3,
     Color c1, Color c2, Color c3
 )
@@ -58,10 +58,10 @@ void draw_tri(
 }
 
 void draw_tri_tex(
-    uint8_t *pixels, float *depth, int width, int height,
+    uint8_t *restrict pixels, float *restrict depth, int width, int height,
     Vertex v1, Vertex v2, Vertex v3,
-    Vec3 albedo, const Uniforms *uni,
-    const Texture *tex
+    Vec3 albedo, const Uniforms *restrict uni,
+    const Texture *restrict tex
 )
 {
     float area = edge(v1.scr, v2.scr, v3.scr);
@@ -176,7 +176,7 @@ void draw_tri_tex(
             if (uni->shade_mode & SHADE_LOD)
             {
                 Vec3 dbg = lod_debug_color(lod);
-                pixels[idx << 2]     = to_u8(dbg.x);
+                pixels[idx << 2] = to_u8(dbg.x);
                 pixels[(idx << 2) + 1] = to_u8(dbg.y);
                 pixels[(idx << 2) + 2] = to_u8(dbg.z);
                 pixels[(idx << 2) + 3] = 255;
@@ -201,10 +201,20 @@ void draw_tri_tex(
             };
             n = normalized3(n);
 
-            float ndotl = dot3(n, uni->l_clip);
+            float ndotl = dot3(n, uni->l_view);
             if (ndotl < 0.f)
                 ndotl = 0.f;
-            float shade = ambient + diffuse * ndotl;
+            float shadow = 1.f;
+            if (ndotl > 0.f && uni->shadows_enabled)
+            {
+                Vec3 l_ndc = {
+                    (bu * v1.light_ndc.x * iw1 + bv * v2.light_ndc.x * iw2 + bw * v3.light_ndc.x * iw3) * inv_t,
+                    (bu * v1.light_ndc.y * iw1 + bv * v2.light_ndc.y * iw2 + bw * v3.light_ndc.y * iw3) * inv_t,
+                    (bu * v1.light_ndc.z * iw1 + bv * v2.light_ndc.z * iw2 + bw * v3.light_ndc.z * iw3) * inv_t,
+                };
+                shadow = sample_shadow(uni, l_ndc, ndotl);
+            }
+            float shade = ambient + diffuse * ndotl * shadow;
 
             pixels[idx << 2] = to_u8(albedo_used.x * shade);
             pixels[(idx << 2) + 1] = to_u8(albedo_used.y * shade);

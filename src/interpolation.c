@@ -3,8 +3,8 @@
 #include <math.h>
 
 void bilinear(
-  uint8_t *out, int out_w, int out_h,
-  const uint8_t *in, int in_w, int in_h
+  uint8_t *restrict out, int out_w, int out_h,
+  const uint8_t *restrict in, int in_w, int in_h
 )
 {
     float x_scale = (float)in_w / out_w;

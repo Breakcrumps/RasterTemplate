@@ -24,22 +24,22 @@ typedef struct scene
 } Scene;
 
 void draw_obj(
-    uint8_t *pixels, float *depth, int fb_width, int fb_height,
-    const SceneObj *obj, const struct uniforms *uni,
-    Vec4 *scratch_clip, Vec3 *scratch_norm
+    uint8_t *restrict pixels, float *restrict depth, int fb_width, int fb_height,
+    const SceneObj *restrict obj, const struct uniforms *restrict uni,
+    Vec4 *restrict scratch_clip, Vec3 *restrict scratch_norm, Vec3 *restrict scratch_light
 );
 
 static void scene_draw(
-    uint8_t *pixels, float *depth, int fb_width, int fb_height,
-    const Scene *scene, const struct uniforms *uni,
-    Vec4 *scratch_clip, Vec3 *scratch_norm)
+    uint8_t *restrict pixels, float *restrict depth, int fb_width, int fb_height,
+    const Scene *restrict scene, const struct uniforms *restrict uni,
+    Vec4 *restrict scratch_clip, Vec3 *restrict scratch_norm, Vec3 *restrict scratch_light)
 {
     for (int i = 0; i < scene->obj_count; i++)
     {
         draw_obj(
             pixels, depth, fb_width, fb_height,
             &scene->objects[i], uni,
-            scratch_clip, scratch_norm
+            scratch_clip, scratch_norm, scratch_light
         );
     }
 }

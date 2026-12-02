@@ -90,8 +90,8 @@ static Vec3 cubemap_sample(const Cubemap *cm, Vec3 dir)
 }
 
 void draw_skybox_ray(
-    uint8_t *pixels, const float *depth, int width, int height,
-    const Cubemap *cm, const Uniforms *uni
+    uint8_t *restrict pixels, const float *restrict depth, int width, int height,
+    const Cubemap *restrict cm, const Uniforms *restrict uni
 )
 {
     Mat4x4 inv_proj;
@@ -107,7 +107,9 @@ void draw_skybox_ray(
     if (!inv4x4(&inv_view_rot, view_rot))
         return;
 
-    for (int y = 0; y < height; y++)
+    int y;
+    #pragma omp parallel for schedule(dynamic, 16)
+    for (y = 0; y < height; y++)
     {
         for (int x = 0; x < width; x++)
         {
@@ -139,10 +141,10 @@ void draw_skybox_ray(
 }
 
 static void draw_tri_skybox(
-    uint8_t *pixels, float *depth, int width, int height,
+    uint8_t *restrict pixels, float *restrict depth, int width, int height,
     Vertex v1, Vertex v2, Vertex v3,
     Vec3 albedo,
-    const Texture *tex
+    const Texture *restrict tex
 )
 {
     float area = edge(v1.scr, v2.scr, v3.scr);
@@ -236,7 +238,7 @@ static void draw_skybox_face(
         { 1.f - inset_u, 1.f - inset_v },
         { 0.f + inset_u, 1.f - inset_v }
     };
-    Vec3 dummy_norm = uni->l_clip;
+    Vec3 dummy_norm = uni->l_view;
 
     int tri_indices[2][3] = { { 0, 1, 2 }, { 0, 2, 3 } };
 
@@ -254,15 +256,15 @@ static void draw_skybox_face(
             continue;
 
         Vec4 cout[4]; Vec3 nout[4]; Vec2 uvout[4];
-        int n = clip_near(c_tri, n_tri, uv_tri, uni->near, cout, nout, uvout);
+        int n = clip_near(c_tri, n_tri, uv_tri, (Vec3 [3]){0}, uni->near, cout, nout, uvout, (Vec3 [4]){0});
         if (n < 3)
             continue;
 
         for (int k = 1; k + 1 < n; k++)
         {
-            Vertex v1 = make_vertex(cout[0], nout[0], uvout[0], w, h);
-            Vertex v2 = make_vertex(cout[k], nout[k], uvout[k], w, h);
-            Vertex v3 = make_vertex(cout[k + 1], nout[k + 1], uvout[k + 1], w, h);
+            Vertex v1 = make_vertex(cout[0], nout[0], uvout[0], (Vec3){0}, w, h);
+            Vertex v2 = make_vertex(cout[k], nout[k], uvout[k], (Vec3){0}, w, h);
+            Vertex v3 = make_vertex(cout[k + 1], nout[k + 1], uvout[k + 1], (Vec3){0}, w, h);
 
             draw_tri_skybox(
                 pixels, depth, w, h,
@@ -274,8 +276,8 @@ static void draw_skybox_face(
 }
 
 void draw_skybox_geom(
-    uint8_t *pixels, float *depth, int width, int height,
-    const Cubemap *cm, const Uniforms *uni, Vec3 camera_pos
+    uint8_t *restrict pixels, float *restrict depth, int width, int height,
+    const Cubemap *restrict cm, const Uniforms *restrict uni, Vec3 camera_pos
 )
 {
     float r = 10.f;

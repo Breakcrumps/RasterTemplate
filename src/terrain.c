@@ -5,6 +5,7 @@
 #include "image_utils.h"
 #include "vertex.h"
 #include "noise.h"
+#include "shadow.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -150,9 +151,9 @@ Vec3 terrain_sample_normal(const Terrain *t, float wx, float wz)
 }
 
 static int terrain_clip_near(
-    const Vec4 cin[3], const Vec2 uvin[3], const Vec3 nin[3], const float bin[3],
+    const Vec4 cin[3], const Vec2 uvin[3], const Vec3 nin[3], const float bin[3], const Vec3 lin[3],
     float near,
-    Vec4 cout[4], Vec2 uvout[4], Vec3 nout[4], float bout[4]
+    Vec4 cout[4], Vec2 uvout[4], Vec3 nout[4], float bout[4], Vec3 lout[4]
 )
 {
     int n = 0;
@@ -163,8 +164,12 @@ static int terrain_clip_near(
         int b_in = cin[j].w >= near;
         if (a_in)
         {
-            cout[n] = cin[i]; uvout[n] = uvin[i];
-            nout[n] = nin[i]; bout[n] = bin[i]; n++;
+            cout[n] = cin[i];
+            uvout[n] = uvin[i];
+            nout[n] = nin[i];
+            bout[n] = bin[i];
+            lout[n] = lin[i];
+            n++;
         }
         if (a_in != b_in)
         {
@@ -185,6 +190,11 @@ static int terrain_clip_near(
                 uvin[i].y + t * (uvin[j].y - uvin[i].y)
             };
             bout[n] = bin[i] + t * (bin[j] - bin[i]);
+            lout[n] = (Vec3){
+                lin[i].x + t * (lin[j].x - lin[i].x),
+                lin[i].y + t * (lin[j].y - lin[i].y),
+                lin[i].z + t * (lin[j].z - lin[i].z)
+            };
             n++;
         }
     }
@@ -192,10 +202,10 @@ static int terrain_clip_near(
 }
 
 static void draw_tri_terrain(
-    uint8_t *pixels, float *depth, int width, int height,
-    Vec4 c[3], Vec2 uv[3], Vec3 nrm[3], float blend[3],
-    const Uniforms *uni,
-    const Texture *grass, const Texture *rock
+    uint8_t *restrict pixels, float *restrict depth, int width, int height,
+    Vec4 c[3], Vec2 uv[3], Vec3 nrm[3], float blend[3], Vec3 l[3],
+    const Uniforms *restrict uni,
+    const Texture *restrict grass, const Texture *restrict rock
 )
 {
     if (c[0].w <= 0.f && c[1].w <= 0.f && c[2].w <= 0.f)
@@ -237,6 +247,7 @@ static void draw_tri_terrain(
         float tb = blend[1]; blend[1] = blend[2]; blend[2] = tb;
         float ti = invw[1]; invw[1] = invw[2]; invw[2] = ti;
         float tz = zval[1]; zval[1] = zval[2]; zval[2] = tz;
+        Vec3 tl = l[1]; l[1] = l[2]; l[2] = tl;
         area = -area;
     }
     float inv_area = 1.f / area;
@@ -253,6 +264,10 @@ static void draw_tri_terrain(
     float biw1 = blend[0] * invw[0], biw2 = blend[1] * invw[1], biw3 = blend[2] * invw[2];
     float iw1 = invw[0], iw2 = invw[1], iw3 = invw[2];
 
+    float lx1 = l[0].x * iw1, lx2 = l[1].x * iw2, lx3 = l[2].x * iw3;
+    float ly1 = l[0].y * iw1, ly2 = l[1].y * iw2, ly3 = l[2].y * iw3;
+    float lz1 = l[0].z * iw1, lz2 = l[1].z * iw2, lz3 = l[2].z * iw3;
+
     float dA_dx  = dax * iw1 + dbx * iw2 + dgx * iw3;
     float dA_dy  = day * iw1 + dby * iw2 + dgy * iw3;
     float dBu_dx = dax * uiw1 + dbx * uiw2 + dgx * uiw3;
@@ -263,7 +278,9 @@ static void draw_tri_terrain(
     float tw = grass->levels ? grass->ws[0] : 1.f;
     float th = grass->levels ? grass->hs[0] : 1.f;
 
-    for (int y = min_y; y <= max_y; y++)
+    int y;
+    #pragma omp parallel for schedule(static) if((max_y - min_y) > 32)
+    for (y = min_y; y <= max_y; y++)
     {
         for (int x = min_x; x <= max_x; x++)
         {
@@ -280,12 +297,10 @@ static void draw_tri_terrain(
             if (z >= depth[idx])
                 continue;
 
-            float t = bu * iw1 + bv * iw2 + bw * iw3;
-            float inv_t = 1.f / t;
+            float inv_t = 1.f / (bu * iw1 + bv * iw2 + bw * iw3);
             float Bu = bu * uiw1 + bv * uiw2 + bw * uiw3;
             float Bv = bu * viw1 + bv * viw2 + bw * viw3;
-            float u  = Bu * inv_t;
-            float vv = Bv * inv_t;
+            float u = Bu * inv_t, v = Bv * inv_t;
             float bl = (bu * biw1 + bv * biw2 + bw * biw3) * inv_t;
 
             Vec3 n = {
@@ -296,9 +311,9 @@ static void draw_tri_terrain(
             n = normalized3(n);
 
             float du_dx = (dBu_dx - u * dA_dx) * inv_t;
-            float dv_dx = (dBv_dx - vv * dA_dx) * inv_t;
+            float dv_dx = (dBv_dx - v * dA_dx) * inv_t;
             float du_dy = (dBu_dy - u * dA_dy) * inv_t;
-            float dv_dy = (dBv_dy - vv * dA_dy) * inv_t;
+            float dv_dy = (dBv_dy - v * dA_dy) * inv_t;
             float rx2 = (du_dx * tw) * (du_dx * tw) + (dv_dx * th) * (dv_dx * th);
             float ry2 = (du_dy * tw) * (du_dy * tw) + (dv_dy * th) * (dv_dy * th);
             float rho2 = rx2 > ry2 ? rx2 : ry2;
@@ -317,23 +332,44 @@ static void draw_tri_terrain(
                 pixels[(idx << 2) + 3] = 255;
                 continue;
             }
+            if (uni->shade_mode & SHADE_DEPTH_ONLY)
+            {
+                float lin = linear_depth_from_z_ndc(z, uni->near, uni->far);
+                float tt = clamp01((lin - uni->near) / (5.f - uni->near));
+                uint8_t depth = to_u8(1.f - tt);
+                pixels[idx << 2] = depth;
+                pixels[(idx << 2) + 1] = depth;
+                pixels[(idx << 2) + 2] = depth;
+                pixels[(idx << 2) + 3] = 255;
+                continue;
+            }
 
-            Vec3 cg = texture_sample_trilinear(grass, u, vv, lod);
-            Vec3 cr = texture_sample_trilinear(rock,  u, vv, lod);
-            Vec3 albedo;
-            if (uni->shade_mode & SHADE_SOLID)
-                albedo = make_v3(.55f, .5f, .45f);
-            else
-                albedo = make_v3(
+            Vec3 cg = texture_sample_trilinear(grass, u, v, lod);
+            Vec3 cr = texture_sample_trilinear(rock,  u, v, lod);
+
+            Vec3 albedo = uni->shade_mode & SHADE_SOLID
+                ? make_v3(.55f, .5f, .45f)
+                : make_v3(
                     cg.x * (1.f - bl) + cr.x * bl,
                     cg.y * (1.f - bl) + cr.y * bl,
                     cg.z * (1.f - bl) + cr.z * bl
                 );
 
-            float ndotl = dot3(n, uni->l_clip);
+            float ndotl = dot3(n, uni->l_view);
             if (ndotl < 0.f)
                 ndotl = 0.f;
-            float shade = .05f + .95f * ndotl;
+            float shadow = 1.f;
+            if (ndotl > 0.f && uni->shadows_enabled)
+            {
+                Vec3 l_pos = {
+                    (bu * lx1 + bv * lx2 + bw * lx3) * inv_t,
+                    (bu * ly1 + bv * ly2 + bw * ly3) * inv_t,
+                    (bu * lz1 + bv * lz2 + bw * lz3) * inv_t
+                };
+                shadow = sample_shadow(uni, l_pos, ndotl);
+            }
+
+            float shade = .05f + .95f * ndotl * shadow;
 
             pixels[idx << 2] = to_u8(albedo.x * shade);
             pixels[(idx << 2) + 1] = to_u8(albedo.y * shade);
@@ -354,11 +390,16 @@ static void terrain_emit_tri(
     Vec2 uvin[3] = { a->uv, b->uv, c->uv };
     Vec3 nin[3]  = { a->n_view, b->n_view, c->n_view };
     float bin[3] = { a->blend, b->blend, c->blend };
+    Vec3 lin[3]  = { a->light_ndc, b->light_ndc, c->light_ndc };
 
-    Vec4 cout[4]; Vec2 uvout[4]; Vec3 nout[4]; float bout[4];
+    Vec4 cout[4];
+    Vec2 uvout[4];
+    Vec3 nout[4];
+    float bout[4];
+    Vec3 lout[4];
     int n = terrain_clip_near(
-        cin, uvin, nin, bin, near,
-        cout, uvout, nout, bout
+        cin, uvin, nin, bin, lin, near,
+        cout, uvout, nout, bout, lout
     );
     if (n < 3)
         return;
@@ -369,18 +410,19 @@ static void terrain_emit_tri(
         Vec2 uc[3] = { uvout[0], uvout[k], uvout[k + 1] };
         Vec3 nc[3] = { nout[0], nout[k], nout[k + 1] };
         float bc[3] = { bout[0], bout[k], bout[k + 1] };
+        Vec3 lc[3] = { lout[0], lout[k], lout[k + 1] };
         draw_tri_terrain(
             pixels, depth, width, height,
-            cc, uc, nc, bc, uni, grass, rock
+            cc, uc, nc, bc, lc, uni, grass, rock
         );
     }
 }
 
 void terrain_draw(
-    uint8_t *pixels, float *depth, int width, int height,
-    Terrain *t, Vec3 camera_pos,
-    const Uniforms *uni,
-    const Texture *grass, const Texture *rock)
+    uint8_t *restrict pixels, float *restrict depth, int width, int height,
+    Terrain *restrict t, Vec3 camera_pos,
+    const Uniforms *restrict uni,
+    const Texture *restrict grass, const Texture *restrict rock)
 {
     int n = t->grid_n;
     float step = t->step;
@@ -411,9 +453,17 @@ void terrain_draw(
             Vec3 nv  = normalized3(mul_m3x3_v3(view3, nw));
             Vec4 clip = mul_m4x4_v4(uni->vp, make_v4(wx, h, wz, 1.f));
             Vec2 uv = { wx * uv_scale, wz * uv_scale };
+
+            Vec3 l_ndc = {0};
+            if (uni->shadows_enabled)
+            {
+                Vec4 lp = mul_m4x4_v4(uni->light_vp, make_v4(wx, h, wz, 1.f));
+                l_ndc = make_v3(lp.x, lp.y, lp.z);
+            }
+            
             float h_blend = clamp01(h / t->height_scale + .2f);
             float n_blend = clamp01((.75f - nw.y) / .45f);
-            t->cache[j * stride + i] = (TerrainVert){ clip, nv, uv, n_blend > h_blend ? n_blend : h_blend };
+            t->cache[j * stride + i] = (TerrainVert){ clip, nv, uv, l_ndc, n_blend > h_blend ? n_blend : h_blend };
         }
     }
 

@@ -14,9 +14,14 @@ typedef enum shade_mode
 
 typedef struct uniforms
 {
+    Mat4x4 light_vp;
+    const float *shadow_map;
+    int sm_w, sm_h;
+    bool shadows_enabled;
+
     Mat4x4 view, proj, vp;
     float near, far;
-    Vec3 l_clip;
+    Vec3 l_view;
     float lod_bias, tex_scale;
     ShadeMode shade_mode;
     bool cull_backfaces;

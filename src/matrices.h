@@ -312,6 +312,19 @@ static inline Mat4x4 perspective_m4x4(float fov_y, float aspect, float near, flo
     };
 }
 
+static inline Mat4x4 orthographic_m4x4(float left, float right, float bottom, float top, float near, float far)
+{
+    float rl = 1.f / (right - left);
+    float tb = 1.f / (top - bottom);
+    float fn = 1.f / (far - near);
+    return (Mat4x4){
+        2.f * rl, 0.f, 0.f, -(right + left) * rl,
+        0.f, 2.f * tb, 0.f, -(top + bottom) * tb,
+        0.f, 0.f, -2.f * fn, -(far + near) * fn,
+        0.f, 0.f, 0.f, 1.f
+    };
+}
+
 static inline Mat4x4 trs_m4x4(float angle, Axis axis, Vec3 translate, float scale)
 {
     Mat4x4 r = rot_m4x4(angle, axis);

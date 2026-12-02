@@ -24,6 +24,8 @@
 #include "texture.h"
 #include "skybox.h"
 #include "terrain.h"
+#include "fxaa.h"
+#include "shadow.h"
 
 static bool just_pressed(GLFWwindow *w, int key)
 {
@@ -85,6 +87,7 @@ int main(int argc, char *argv[])
     
     glfwMakeContextCurrent(window);
     glfwSetKeyCallback(window, key_callback);
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     // 0 - не ждать вертикальной синхронизации: время кадра показывает реальную
     // скорость программы, а не частоту монитора. 1 - включить vsync.
     glfwSwapInterval(0);
@@ -142,7 +145,7 @@ int main(int argc, char *argv[])
     Texture tex_rock = texture_load("resources/textures/Grass_13-256x256.png", 2.2f);
 
     Terrain terrain;
-    terrain_init(&terrain, 24, 5.f, 4.f, 1337u, 5);
+    terrain_init(&terrain, 20, 5.f, 4.f, 1337u, 5);
 
     static const struct { float dx_step, z, y_bonus, scale, a_step; } layout[3] = {
         { .9f, 0.f, .1f, .4f, .7f },
@@ -171,6 +174,7 @@ int main(int argc, char *argv[])
     }
     Vec4 *scratch_clip = malloc(max_verts * sizeof(Vec4));
     Vec3 *scratch_norm = malloc(max_verts * sizeof(Vec3));
+    Vec3 *scratch_light = malloc(max_verts * sizeof(Vec3));
     
     float fov_y  = (float)M_PI / 3.f;
     float aspect = (float)fb_width / fb_height;
@@ -199,6 +203,23 @@ int main(int argc, char *argv[])
         if (render_width != fb_width || render_height != fb_height)
             upscale_mode = UPSCALE_BILINEAR;
     }
+
+    int sm_res = 2048;
+    float *shadow_map = malloc((size_t)sm_res * sm_res * sizeof(float));
+
+    Vec3 shadow_target = make_v3(0.f, .5f, 1.f);
+    Vec3 light_pos = add3(shadow_target, scaled3(l_world, 15.f));
+    Mat4x4 light_view = look_at_m4x4(light_pos, shadow_target, make_v3(0.f, 1.f, 0.f));
+    Mat4x4 light_proj = orthographic_m4x4(-4.5f, 4.5f, -4.5f, 4.5f, 1.f, 30.f);
+    Mat4x4 light_vp = mul4x4(light_proj, light_view);
+
+    build_static_shadow_map(shadow_map, sm_res, sm_res, &scene, &terrain, light_vp, shadow_target);
+    save_shadow_map_png(shadow_map, sm_res, sm_res, "shadow_map.png");
+
+    uint8_t *fxaa_pixels = malloc(out_pixel_count << 2);
+    float *luma_buf = malloc(out_pixel_count * sizeof(float));
+    bool shadows_enabled = true;
+    bool fxaa_enabled = true;
     
     while (!glfwWindowShouldClose(window))
     {
@@ -271,6 +292,16 @@ int main(int argc, char *argv[])
             shade_mode ^= SHADE_SOLID;
             printf("No texture mode: %s\n", shade_mode & SHADE_SOLID ? "On" : "Off");
         }
+        if (just_pressed(window, GLFW_KEY_F5))
+        {
+            shadows_enabled = !shadows_enabled;
+            printf("Shadows: %s\n", shadows_enabled ? "On" : "Off");
+        }
+        if (just_pressed(window, GLFW_KEY_F6))
+        {
+            fxaa_enabled = !fxaa_enabled;
+            printf("FXAA: %s\n", fxaa_enabled ? "On" : "Off");
+        }
         if (just_pressed(window, GLFW_KEY_R))
         {
             ray_skybox = !ray_skybox;
@@ -279,7 +310,7 @@ int main(int argc, char *argv[])
         if (just_pressed(window, GLFW_KEY_G))
         {
             ground_cam = !ground_cam;
-            printf("LOD mode: %s\n", shade_mode & SHADE_LOD ? "On" : "Off");
+            printf("Ground cam mode: %s\n", shade_mode & SHADE_LOD ? "On" : "Off");
         }
         
         const float near = .1f, far = 100.f;
@@ -287,7 +318,12 @@ int main(int argc, char *argv[])
         Uniforms uni = {
             .proj = perspective_m4x4(fov_y, aspect, near, far),
             .view = view,
-            .l_clip = normalized3(mul_m3x3_v3(view3, l_world)),
+            .light_vp = light_vp,
+            .shadow_map = shadow_map,
+            .sm_w = sm_res,
+            .sm_h = sm_res,
+            .shadows_enabled = shadows_enabled,
+            .l_view = normalized3(mul_m3x3_v3(view3, l_world)),
             .near = near, .far = far,
             .cull_backfaces = true,
             .tex_scale = 1.f, .lod_bias = 0.f,
@@ -302,16 +338,20 @@ int main(int argc, char *argv[])
             depth[i] = FLT_MAX;
         }
         
+        double t0 = glfwGetTime();
         scene_draw(
             pixels, depth, render_width, render_height,
             &scene, &uni,
-            scratch_clip, scratch_norm
+            scratch_clip, scratch_norm, scratch_light
         );
+        double t1 = glfwGetTime();
         terrain_draw(pixels, depth, render_width, render_height, &terrain, camera_pos, &uni, &tex_grass, &tex_rock);
+        double t2 = glfwGetTime();
         if (ray_skybox)
             draw_skybox_ray(pixels, depth, render_width, render_height, &cubemap, &uni);
         else
             draw_skybox_geom(pixels, depth, render_width, render_height, &cubemap, &uni, camera_pos);
+        double t3 = glfwGetTime();
 
         if (upscale_mode == UPSCALE_NEAREST)
             nearest(out_pixels, fb_width, fb_height, pixels, render_width, render_height);
@@ -323,8 +363,16 @@ int main(int argc, char *argv[])
             memcpy(out_pixels, pixels, out_pixel_count << 2);
 
         gamma_correct(out_pixels, out_pixel_count);
+
+        const uint8_t *final_pixels = out_pixels;
+        if (fxaa_enabled)
+        {
+            fxaa_apply(fxaa_pixels, out_pixels, luma_buf, fb_width, fb_height);
+            final_pixels = fxaa_pixels;
+        }
+        double t4 = glfwGetTime();
         
-        glDrawPixels(fb_width, fb_height, GL_RGBA, GL_UNSIGNED_BYTE, out_pixels);
+        glDrawPixels(fb_width, fb_height, GL_RGBA, GL_UNSIGNED_BYTE, final_pixels);
         glfwSwapBuffers(window);
         glfwPollEvents();
         
@@ -335,6 +383,8 @@ int main(int argc, char *argv[])
             printf("frame time: %.3f ms (%.1f FPS)\n",
                 1000. * elapsed / report_frames, report_frames / elapsed
             );
+            printf("scene: %.1lf ms | terrain: %.1lf ms | sky: %.1lf ms | fxaa: %.1lf ms\n",
+                (t1 - t0) * 1000., (t2 - t1) * 1000., (t3 - t2) * 1000., (t4 - t3) * 1000.);
             fflush(stdout);
             report_time += elapsed;
             report_frames = 0;
@@ -343,6 +393,10 @@ int main(int argc, char *argv[])
     
     free(pixels);
     free(out_pixels);
+    free(fxaa_pixels);
+    free(shadow_map);
+    free(luma_buf);
+    free(depth);
     glfwDestroyWindow(window);
     glfwTerminate();
     for (int i = 0; i < scene.obj_count; i++)
@@ -351,6 +405,7 @@ int main(int argc, char *argv[])
     }
     free(scratch_clip);
     free(scratch_norm);
+    free(scratch_light);
     mesh_free(model1);
     mesh_free(model2);
     mesh_free(model3);
@@ -361,4 +416,3 @@ int main(int argc, char *argv[])
     terrain_free(&terrain);
     return 0;
 }
-    

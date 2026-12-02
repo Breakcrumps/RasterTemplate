@@ -17,7 +17,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     endif()
 else()
     if(MSVC)
-        add_compile_options(/wd4505 /wd5045 /wd4820 /wd4242 /wd4244 /wd4996 /wd4668 /wd4100 /O2 /arch:AVX2)
+        add_compile_options(/wd4505 /wd5045 /wd4820 /wd4242 /wd4244 /wd4996 /wd4668 /wd4100 /O2 /arch:AVX2 /fp:fast)
     else()
         add_compile_options(-Wall -Wno-unused-function -O3 -march=native)
     endif()
@@ -75,16 +75,12 @@ endif()
 
 if(glfw3_FOUND AND OpenGL_FOUND)
     add_executable(main_app
-        src/main_app.c
-        src/scenes.c
-        src/draw_tri.c
-        src/misc.c
-        src/interpolation.c
-        src/texture.c
-        src/skybox.c
-        src/terrain.c
-        src/noise.c
-        src/terrain.c
+        src/main_app.c src/scenes.c
+        src/draw_tri.c src/misc.c
+        src/interpolation.c src/texture.c
+        src/skybox.c src/terrain.c
+        src/noise.c src/terrain.c
+        src/shadow.c src/fxaa.c
     )
     target_link_libraries(main_app PRIVATE raster_utils glfw OpenGL::GL)
 else()

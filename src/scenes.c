@@ -6,9 +6,9 @@
 #include "texture.h"
 
 void draw_obj(
-    uint8_t *pixels, float *depth, int fb_width, int fb_height,
-    const SceneObj *obj, const Uniforms *uni,
-    Vec4 *scratch_clip, Vec3 *scratch_norm
+    uint8_t *restrict pixels, float *restrict depth, int fb_width, int fb_height,
+    const SceneObj *restrict obj, const Uniforms *restrict uni,
+    Vec4 *restrict scratch_clip, Vec3 *restrict scratch_norm, Vec3 *restrict scratch_light
 )
 {
     const Mesh *mesh = obj->mesh;
@@ -29,13 +29,21 @@ void draw_obj(
         else
             nrm_mat = mv3;
 
+        Mat4x4 m_light = mul4x4(uni->light_vp, obj->instances[i]);
+
         for (int v = 0; v < mesh->vert_count; v++)
         {
             Vec3 p = mesh->verts[v];
-            scratch_clip[v] = mul_m4x4_v4(mvp, make_v4(p.x, p.y, p.z, 1.f));
+            Vec4 p4 = make_v4(p.x, p.y, p.z, 1.f);
+            scratch_clip[v] = mul_m4x4_v4(mvp, p4);
             scratch_norm[v] = !!mesh->normals
                 ? normalized3(mul_m3x3_v3(nrm_mat, mesh->normals[v]))
                 : make_v3(0.f, 0.f, 1.f);
+            if (uni->shadows_enabled)
+            {
+                Vec4 lp = mul_m4x4_v4(m_light, p4);
+                scratch_light[v] = make_v3(lp.x, lp.y, lp.z);
+            }
         }
 
         const Texture *tex = mesh->tcs ? &obj->tex : NULL;
@@ -57,19 +65,27 @@ void draw_obj(
                 uvs[1] = mesh->tcs[i2];
                 uvs[2] = mesh->tcs[i3];
             }
+            Vec3 ls[3];
+            if (uni->shadows_enabled)
+            {
+                ls[0] = scratch_light[i1];
+                ls[1] = scratch_light[i2];
+                ls[2] = scratch_light[i3];
+            }
 
             Vec4 cout[4];
             Vec3 nout[4];
             Vec2 uvout[4];
-            int n = clip_near(c, ns, uvs, uni->near, cout, nout, uvout);
+            Vec3 lout[4];
+            int n = clip_near(c, ns, uvs, ls, uni->near, cout, nout, uvout, lout);
             if (n < 3)
                 continue;
 
             for (int k = 1; k + 1 < n; k++)
             {
-                Vertex v1 = make_vertex(cout[0], nout[0], uvout[0], fb_width, fb_height);
-                Vertex v2 = make_vertex(cout[k], nout[k], uvout[k],  fb_width, fb_height);
-                Vertex v3 = make_vertex(cout[k+1], nout[k+1], uvout[k+1], fb_width, fb_height);
+                Vertex v1 = make_vertex(cout[0], nout[0], uvout[0], lout[0], fb_width, fb_height);
+                Vertex v2 = make_vertex(cout[k], nout[k], uvout[k], lout[k], fb_width, fb_height);
+                Vertex v3 = make_vertex(cout[k+1], nout[k+1], uvout[k+1], lout[k + 1], fb_width, fb_height);
 
                 draw_tri_tex(
                     pixels, depth, fb_width, fb_height,

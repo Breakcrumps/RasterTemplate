@@ -233,7 +233,7 @@ int main()
     Uniforms uni = {
         .proj = perspective_m4x4(fov_y, aspect, near, far),
         .view = view,
-        .l_clip = normalized3(mul_m3x3_v3(view3, l_world)),
+        .l_view = normalized3(mul_m3x3_v3(view3, l_world)),
         .near = near, .far = far,
         .cull_backfaces = true
     };
@@ -243,7 +243,7 @@ int main()
     Vec4 *scratch_clip = malloc(model.vert_count * sizeof(Vec4));
     Vec3 *scratch_norm = malloc(model.vert_count * sizeof(Vec3));
 
-    scene_draw(pixels, depth, w, h, &scene, &uni, scratch_clip, scratch_norm);
+    scene_draw(pixels, depth, w, h, &scene, &uni, scratch_clip, scratch_norm, NULL);
     for (size_t i = 0; i < pixel_count; i++)
     {
         color[i * 3] = pixels[i << 2] / 255.f;
